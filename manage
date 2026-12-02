@@ -17,6 +17,7 @@ usage() {
     echo "  build_js_css       Build JavaScript and CSS for web client"
     echo "  watch_js           Watch and rebuild JavaScript on changes"
     echo "  watch_3d           Watch and rebuild 3D JavaScript on changes"
+    echo "  phpunit            Run the PHP unit test suite in the API container"
     echo "  downloader         Run the Helioviewer data downloader"
     echo "  download_test_data   Download and ingest test data for development"
     echo "  download_test_tarball Download the test data tarball (cacheable, skips if already present)"
@@ -306,6 +307,12 @@ watch_js() {
 watch_3d() {
     echo "Watching 3D JavaScript for changes..."
     cd "${SCRIPT_DIR}/helioviewer.org/resources/build" && npx webpack --config webpack3d.config.js watch
+}
+
+# Run the PHP unit test suite in the API container
+phpunit() {
+    echo "Running PHP unit tests..."
+    docker compose exec api composer run-script test
 }
 
 # Run the downloader
@@ -668,6 +675,9 @@ case "$1" in
         ;;
     watch_3d)
         watch_3d
+        ;;
+    phpunit)
+        phpunit
         ;;
     downloader)
         shift
