@@ -18,7 +18,8 @@ usage() {
     echo "  watch_js           Watch and rebuild JavaScript on changes"
     echo "  watch_3d           Watch and rebuild 3D JavaScript on changes"
     echo "  phpunit            Run the PHP unit test suite in the API container"
-    echo "  downloader         Run the Helioviewer data downloader"
+    echo "  db_shell           Open a mariadb shell in the database container"
+    echo "  downloader         Run the Helioviewer data downloader (--debug for pdb)"
     echo "  download_test_data   Download and ingest test data for development"
     echo "  download_test_tarball Download the test data tarball (cacheable, skips if already present)"
     echo "  ingest_test_data     Extract and ingest a previously downloaded test data tarball"
@@ -315,12 +316,54 @@ phpunit() {
     docker compose exec api composer run-script test
 }
 
+# Open a mariadb shell in the database container, connected to the
+# Helioviewer database as the application user. Extra arguments are passed
+# through to the mariadb client.
+db_shell() {
+    load_env
+    docker compose exec \
+        -e MYSQL_PWD="${HV_DB_PASS}" \
+        database \
+        mariadb -u "${HV_DB_USER}" "${HV_DB_NAME}" "$@"
+}
+
 # Run the downloader
 downloader() {
     echo "Starting Helioviewer downloader..."
 
+    # Pull out --debug; everything else is passed through to downloader.py.
+    # Only the long form is supported since downloader.py already uses -d
+    # for --data-servers.
+    local debug=false
+    local downloader_args=()
+    for arg in "$@"; do
+        if [ "${arg}" = "--debug" ]; then
+            debug=true
+        else
+            downloader_args+=("${arg}")
+        fi
+    done
+
     # Load environment variables from .env file
     load_env
+
+    if [ "${debug}" = true ]; then
+        echo "Debug mode enabled: launching with pdb..."
+        # Run in the foreground with an interactive TTY so pdb can be used.
+        # The image's entrypoint is python3, so these args go to the interpreter.
+        docker run --rm -it \
+            --network helioviewer_default \
+            --user "${UID}:$(id -g)" \
+            --env-file "${SCRIPT_DIR}/.env" \
+            --platform=linux/x86_64 \
+            -e HOME=/tmp \
+            -e HV_DATA_PATH="${HV_DATA_PATH}" \
+            -v "${SCRIPT_DIR}/api/install:/app" \
+            -v "${HOST_JPEG2000_PATH}:/tmp/jp2" \
+            ghcr.io/helioviewer-project/python \
+            -m pdb /app/downloader.py "${downloader_args[@]}"
+        return
+    fi
 
     # Run in detached mode and trap SIGINT to send SIGKILL for immediate stop
     local container_id
@@ -336,7 +379,7 @@ downloader() {
         -v "${SCRIPT_DIR}/api/install:/app" \
         -v "${HOST_JPEG2000_PATH}:/tmp/jp2" \
         ghcr.io/helioviewer-project/python \
-        /app/downloader.py "$@")
+        /app/downloader.py "${downloader_args[@]}")
 
     # Trap Ctrl+C to kill container immediately
     trap "docker kill ${container_id} 2>/dev/null; exit 0" SIGINT SIGTERM
@@ -678,6 +721,10 @@ case "$1" in
         ;;
     phpunit)
         phpunit
+        ;;
+    db_shell)
+        shift
+        db_shell "$@"
         ;;
     downloader)
         shift
