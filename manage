@@ -457,11 +457,11 @@ check_jp2() {
 
 # Download the test data tarball.
 # The tarball is downloaded to TEST_DATA_TARBALL_PATH (defaults to
-# ${SCRIPT_DIR}/.cache/sample.tar.gz) so that it can be cached between
+# ${SCRIPT_DIR}/.cache/sample-v2.tar.gz) so that it can be cached between
 # runs (e.g. with actions/cache in GitHub Actions). If the file already
 # exists, the download is skipped.
 download_test_tarball() {
-    local tarball_path="${TEST_DATA_TARBALL_PATH:-${SCRIPT_DIR}/.cache/sample.tar.gz}"
+    local tarball_path="${TEST_DATA_TARBALL_PATH:-${SCRIPT_DIR}/.cache/sample-v2.tar.gz}"
 
     mkdir -p "$(dirname "${tarball_path}")"
 
@@ -470,13 +470,13 @@ download_test_tarball() {
         return 0
     fi
 
-    echo "Downloading test data tarball from https://helioviewer.org/jp2/sample.tar.gz..."
-    curl -L -o "${tarball_path}" https://helioviewer.org/jp2/sample.tar.gz
+    echo "Downloading test data tarball from https://helioviewer.org/jp2/sample-v2.tar.gz..."
+    curl -L -o "${tarball_path}" https://helioviewer.org/jp2/sample-v2.tar.gz
 }
 
 # Extract the test data tarball and ingest it with the downloader
 ingest_test_data() {
-    local tarball_path="${TEST_DATA_TARBALL_PATH:-${SCRIPT_DIR}/.cache/sample.tar.gz}"
+    local tarball_path="${TEST_DATA_TARBALL_PATH:-${SCRIPT_DIR}/.cache/sample-v2.tar.gz}"
 
     if [ ! -f "${tarball_path}" ]; then
         echo "Error: test data tarball not found at ${tarball_path}"
