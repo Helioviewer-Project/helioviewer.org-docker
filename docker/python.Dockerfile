@@ -20,12 +20,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
                                   matplotlib==3.10.7 \
                                   scipy==1.16.3 \
                                   mysql-connector-python==9.5.0 \
-                                  pytest==9.0.2 \
+                                  pytest==9.0.3 \
                                   responses==0.25.8 \
                                   reproject==0.19.0 \
                                   mpl-animators==1.2.4 \
                                   beautifulsoup4==4.14.3 \
                                   drms==0.9.0 \
-                                  zeep==4.3.2
+                                  zeep==4.3.3
 
 ENTRYPOINT [ "python" ]
