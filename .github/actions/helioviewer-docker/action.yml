@@ -63,8 +63,8 @@ runs:
     - name: Cache test data tarball
       uses: actions/cache@v4
       with:
-        path: helioviewer.org-docker/.cache/sample.tar.gz
-        key: test-data-tarball-v1
+        path: helioviewer.org-docker/.cache/sample-v2.tar.gz
+        key: test-data-tarball-v2
 
     - name: Download test data tarball
       shell: bash

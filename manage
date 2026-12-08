@@ -17,7 +17,9 @@ usage() {
     echo "  build_js_css       Build JavaScript and CSS for web client"
     echo "  watch_js           Watch and rebuild JavaScript on changes"
     echo "  watch_3d           Watch and rebuild 3D JavaScript on changes"
-    echo "  downloader         Run the Helioviewer data downloader"
+    echo "  phpunit            Run the PHP unit test suite in the API container"
+    echo "  db_shell           Open a mariadb shell in the database container"
+    echo "  downloader         Run the Helioviewer data downloader (--debug for pdb)"
     echo "  download_test_data   Download and ingest test data for development"
     echo "  download_test_tarball Download the test data tarball (cacheable, skips if already present)"
     echo "  ingest_test_data     Extract and ingest a previously downloaded test data tarball"
@@ -198,7 +200,7 @@ init_composer() {
         -v "${SCRIPT_DIR}/api:/app" \
         -w /app \
         composer:latest \
-        composer install
+        composer install --ignore-platform-req=ext-mbstring
 }
 
 # Initialize all settings for Docker environment
@@ -313,12 +315,60 @@ watch_3d() {
     cd "${SCRIPT_DIR}/helioviewer.org/resources/build" && npx webpack --config webpack3d.config.js watch
 }
 
+# Run the PHP unit test suite in the API container
+phpunit() {
+    echo "Running PHP unit tests..."
+    docker compose exec api composer run-script test
+}
+
+# Open a mariadb shell in the database container, connected to the
+# Helioviewer database as the application user. Extra arguments are passed
+# through to the mariadb client.
+db_shell() {
+    load_env
+    docker compose exec \
+        -e MYSQL_PWD="${HV_DB_PASS}" \
+        database \
+        mariadb -u "${HV_DB_USER}" "${HV_DB_NAME}" "$@"
+}
+
 # Run the downloader
 downloader() {
     echo "Starting Helioviewer downloader..."
 
+    # Pull out --debug; everything else is passed through to downloader.py.
+    # Only the long form is supported since downloader.py already uses -d
+    # for --data-servers.
+    local debug=false
+    local downloader_args=()
+    for arg in "$@"; do
+        if [ "${arg}" = "--debug" ]; then
+            debug=true
+        else
+            downloader_args+=("${arg}")
+        fi
+    done
+
     # Load environment variables from .env file
     load_env
+
+    if [ "${debug}" = true ]; then
+        echo "Debug mode enabled: launching with pdb..."
+        # Run in the foreground with an interactive TTY so pdb can be used.
+        # The image's entrypoint is python3, so these args go to the interpreter.
+        docker run --rm -it \
+            --network helioviewer_default \
+            --user "${UID}:$(id -g)" \
+            --env-file "${SCRIPT_DIR}/.env" \
+            --platform=linux/x86_64 \
+            -e HOME=/tmp \
+            -e HV_DATA_PATH="${HV_DATA_PATH}" \
+            -v "${SCRIPT_DIR}/api/install:/app" \
+            -v "${HOST_JPEG2000_PATH}:/tmp/jp2" \
+            ghcr.io/helioviewer-project/python \
+            -m pdb /app/downloader.py "${downloader_args[@]}"
+        return
+    fi
 
     # Run in detached mode and trap SIGINT to send SIGKILL for immediate stop
     local container_id
@@ -334,7 +384,7 @@ downloader() {
         -v "${SCRIPT_DIR}/api/install:/app" \
         -v "${HOST_JPEG2000_PATH}:/tmp/jp2" \
         ghcr.io/helioviewer-project/python \
-        /app/downloader.py "$@")
+        /app/downloader.py "${downloader_args[@]}")
 
     # Trap Ctrl+C to kill container immediately
     trap "docker kill ${container_id} 2>/dev/null; exit 0" SIGINT SIGTERM
@@ -412,11 +462,11 @@ check_jp2() {
 
 # Download the test data tarball.
 # The tarball is downloaded to TEST_DATA_TARBALL_PATH (defaults to
-# ${SCRIPT_DIR}/.cache/sample.tar.gz) so that it can be cached between
+# ${SCRIPT_DIR}/.cache/sample-v2.tar.gz) so that it can be cached between
 # runs (e.g. with actions/cache in GitHub Actions). If the file already
 # exists, the download is skipped.
 download_test_tarball() {
-    local tarball_path="${TEST_DATA_TARBALL_PATH:-${SCRIPT_DIR}/.cache/sample.tar.gz}"
+    local tarball_path="${TEST_DATA_TARBALL_PATH:-${SCRIPT_DIR}/.cache/sample-v2.tar.gz}"
 
     mkdir -p "$(dirname "${tarball_path}")"
 
@@ -425,13 +475,13 @@ download_test_tarball() {
         return 0
     fi
 
-    echo "Downloading test data tarball from https://helioviewer.org/jp2/sample.tar.gz..."
-    curl -L -o "${tarball_path}" https://helioviewer.org/jp2/sample.tar.gz
+    echo "Downloading test data tarball from https://helioviewer.org/jp2/sample-v2.tar.gz..."
+    curl -L -o "${tarball_path}" https://helioviewer.org/jp2/sample-v2.tar.gz
 }
 
 # Extract the test data tarball and ingest it with the downloader
 ingest_test_data() {
-    local tarball_path="${TEST_DATA_TARBALL_PATH:-${SCRIPT_DIR}/.cache/sample.tar.gz}"
+    local tarball_path="${TEST_DATA_TARBALL_PATH:-${SCRIPT_DIR}/.cache/sample-v2.tar.gz}"
 
     if [ ! -f "${tarball_path}" ]; then
         echo "Error: test data tarball not found at ${tarball_path}"
@@ -673,6 +723,13 @@ case "$1" in
         ;;
     watch_3d)
         watch_3d
+        ;;
+    phpunit)
+        phpunit
+        ;;
+    db_shell)
+        shift
+        db_shell "$@"
         ;;
     downloader)
         shift
