@@ -11,8 +11,7 @@ git clone --recurse-submodules https://github.com/Helioviewer-Project/helioviewe
 cd helioviewer.org-docker
 cp .env.example .env
 ./manage init
-./manage npm_install  # For web client
-./manage build_js_css # For web client
+./manage build_js_css # For web client (also installs npm dependencies)
 docker compose up -d --wait
 ./manage init_superset # For apache superset service
 ```
@@ -26,6 +25,45 @@ Configuration is made via the `.env` file. By default this is set to
 bind and run everything on localhost. You can change this by editing `.env`
 After modifying .env, you may need to re-run `./manage init` to apply
 new env settings. You also may need to restart services via `docker compose up` again.
+
+## Testing a dev version of @helioviewer/sun
+By default the web client uses the `@helioviewer/sun` version pinned in
+`helioviewer.org/package-lock.json`. To test an unreleased version, run
+`./manage install_sun <spec>`, or set `HV_SUN_VERSION` in `.env` or the
+environment and run `./manage install_sun` with no argument:
+
+```bash
+./manage install_sun pr:123          # Pull request #123 of Helioviewer-Project/sun
+./manage install_sun branch:my-fix   # Branch of Helioviewer-Project/sun
+./manage install_sun ../sun          # Local checkout
+./manage install_sun @helioviewer/sun@0.8.2  # Published npm version
+./manage install_sun github:user/sun#ref  # Any other npm spec, verbatim
+```
+
+This installs the dev sun and rebuilds the 3D bundle
+(`helioviewer.org/resources/js/dist/hv3d.js`); just reload the page.
+It is installed with `npm install --no-save`, so the submodule's `package.json`
+and `package-lock.json` are not modified. Published npm versions (e.g. `0.8.2`)
+work as-is. Git refs and local checkouts are built from source and must be based
+on a sun version newer than 0.8.2 (older source doesn't build `dist/` on install
+and will be rejected).
+
+Note: `./manage build_js_css` reinstalls npm dependencies and **replaces the
+installed sun with the lockfile version**. Run `build_js_css` first and
+`install_sun` after it. `./manage up --sun <spec>` (or `preup --sun <spec>`)
+does this automatically. To go back to the pinned version, run
+`./manage build_js_css`.
+
+In CI, the composite action accepts a `sun-version` input. For example, to run
+Helioviewer's tests against a sun pull request from sun's own workflow:
+
+```yaml
+- uses: actions/checkout@v4
+  with: { path: sun }
+- uses: Helioviewer-Project/helioviewer.org-docker/.github/actions/helioviewer-docker@main
+  with:
+    sun-version: ${{ github.workspace }}/sun
+```
 
 # Testing
 For contributors to this environment, you can write tests to verify that the

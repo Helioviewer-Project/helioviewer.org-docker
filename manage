@@ -3,18 +3,25 @@
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+# Capture HV_SUN_VERSION from the calling environment before load_env sources
+# .env (which would otherwise overwrite it). Precedence for choosing the sun
+# version is: --sun flag > HV_SUN_VERSION env var > HV_SUN_VERSION in .env.
+HV_SUN_VERSION_FROM_ENV="${HV_SUN_VERSION:-}"
+# Set by the dispatcher from --sun <spec> (preup, up) or install_sun's positional arg
+SUN_ARG=""
+
 # Show usage information
 usage() {
     echo "Usage: $0 <command>"
     echo ""
     echo "Available commands:"
     echo "  init               Initialize settings for Docker environment"
-    echo "  preup              Run init, npm_install, build_js_css, and create data directories. Do this before docker compose up"
+    echo "  preup              Run init, build_js_css, install_sun, and create data directories. Do this before docker compose up"
     echo "  postup             Populates database. Do this after docker compose up"
     echo "  up                 Shorthand for preup, docker compose up, postup"
     echo "  composer           Run composer commands in the API container"
-    echo "  npm_install        Install npm dependencies for web client"
-    echo "  build_js_css       Build JavaScript and CSS for web client"
+    echo "  build_js_css       Build JavaScript and CSS for web client (installs npm dependencies)"
+    echo "  install_sun [spec] Install a dev @helioviewer/sun and rebuild the 3D bundle (hv3d.js)"
     echo "  watch_js           Watch and rebuild JavaScript on changes"
     echo "  watch_3d           Watch and rebuild 3D JavaScript on changes"
     echo "  phpunit            Run the PHP unit test suite in the API container"
@@ -28,6 +35,20 @@ usage() {
     echo "  init_superset      Initialize Superset database and default roles/permissions"
     echo "  prepare-dashboard  Prepare a dashboard export zip file for import"
     echo "  gen-superset-pk    Generate RSA private/public key pair for Superset guest tokens"
+    echo ""
+    echo "Options for preup and up:"
+    echo "  --sun <spec>       Install a dev version of @helioviewer/sun instead of the lockfile version"
+    echo "                     (runs install_sun <spec> after build_js_css)."
+    echo ""
+    echo "install_sun takes <spec> as an argument. Either form overrides HV_SUN_VERSION"
+    echo "(env var or .env). <spec> may be:"
+    echo "                       pr:123            GitHub pull request #123 of Helioviewer-Project/sun"
+    echo "                       branch:<name>     A branch of Helioviewer-Project/sun"
+    echo "                       <path>            A local checkout (starts with /, ./, ../, ~, or path:)"
+    echo "                       anything else     Passed to npm verbatim (e.g. @helioviewer/sun@0.8.2, github:user/sun#ref)"
+    echo "                     Published npm versions (e.g. 0.8.2) work as-is. Git refs and local"
+    echo "                     checkouts are built from source and must be based on a sun version"
+    echo "                     newer than 0.8.2 (older source doesn't build dist/ on install)."
     echo ""
 }
 
@@ -224,7 +245,7 @@ init() {
     cp compose/*.jp2 $HOST_JPEG2000_PATH
 }
 
-# Initialize everything: run init, npm_install, build_js_css, and create data directories
+# Initialize everything: run init, build_js_css, install_sun, and create data directories
 preup() {
     echo "Running pre initialization..."
     echo "-------------------------------------------"
@@ -242,12 +263,13 @@ preup() {
     init
     echo "-------------------------------------------"
 
-    # Install npm dependencies
-    npm_install
+    # Build JavaScript and CSS (ant also installs npm dependencies)
+    build_js_css
     echo "-------------------------------------------"
 
-    # Build JavaScript and CSS
-    build_js_css
+    # Install a dev @helioviewer/sun if requested. Must run after build_js_css,
+    # whose npm install reverts sun to the lockfile version.
+    install_sun
     echo "-------------------------------------------"
 
     # Generate superset private key
@@ -271,28 +293,126 @@ composer() {
     docker compose exec api /usr/bin/composer "$@"
 }
 
-# Install npm dependencies for web client
+# Determine the requested @helioviewer/sun version.
+# Precedence: --sun flag > HV_SUN_VERSION env var > HV_SUN_VERSION in .env.
+# Prints an empty string if no override is requested.
+sun_version() {
+    if [ -n "${SUN_ARG}" ]; then
+        echo "${SUN_ARG}"
+    elif [ -n "${HV_SUN_VERSION_FROM_ENV}" ]; then
+        echo "${HV_SUN_VERSION_FROM_ENV}"
+    elif [ -f "${SCRIPT_DIR}/.env" ]; then
+        # Read in a subshell so sourcing .env doesn't leak into this shell
+        (load_env >/dev/null 2>&1; echo "${HV_SUN_VERSION:-}")
+    fi
+}
+
+# Install a dev version of @helioviewer/sun and rebuild the 3D bundle.
+#
+# Usage: install_sun [<spec>]  (falls back to HV_SUN_VERSION, see sun_version)
+#
+# build_js_css (ant) runs npm install itself, which installs the lockfile
+# version of sun. Run this afterward; it installs the dev sun on top of the
+# existing node_modules and reruns only the webpack3d build, since sun is
+# only imported by resources/js/3d/*.
 #
 # Runs as root inside the container (instead of --user "${UID}:$(id -g)")
 # because the bind-mounted source tree's host ownership isn't guaranteed to
 # match the invoking user's UID/GID (e.g. on Linux CI runners, where Docker
 # strictly enforces bind-mount permissions, unlike Docker Desktop on macOS).
 # Ownership is restored afterward so host files stay owned by the caller.
-npm_install() {
-    echo "Installing npm dependencies..."
+#
+# The dev sun is installed with --no-save so the helioviewer.org submodule's
+# package.json and package-lock.json are left untouched.
+install_sun() {
+    if [ -n "${1:-}" ]; then
+        SUN_ARG="$1"
+    fi
+
+    local sun
+    sun="$(sun_version)"
+    if [ -z "${sun}" ]; then
+        echo "No sun version given; nothing to do"
+        return 0
+    fi
+    local spec=""
+    local local_src=""
+    local mounts=()
+
+    case "${sun}" in
+        pr:*)
+            spec="git+https://github.com/Helioviewer-Project/sun.git#pull/${sun#pr:}/head"
+            ;;
+        branch:*)
+            spec="git+https://github.com/Helioviewer-Project/sun.git#${sun#branch:}"
+            ;;
+        path:*|/*|./*|../*|"~"*|.|..)
+            local path="${sun#path:}"
+            # Expand a leading ~ (e.g. when quoted in .env)
+            case "${path}" in
+                "~") path="${HOME}" ;;
+                "~/"*) path="${HOME}/${path#\~/}" ;;
+            esac
+            if [ ! -d "${path}" ]; then
+                echo "Error: sun path '${path}' is not a directory"
+                exit 1
+            fi
+            local_src="$(cd "${path}" && pwd)"
+            mounts+=(-v "${local_src}:/sun-src:ro")
+            # The checkout is copied inside the container and built there,
+            # so the host tree is never written to and host node_modules
+            # (possibly built for another platform) are not used.
+            spec="/tmp/sun"
+            ;;
+        *)
+            spec="${sun}"
+            ;;
+    esac
+
+    if [ -n "${local_src}" ]; then
+        echo "Installing dev version of @helioviewer/sun from local path: ${local_src}"
+    else
+        echo "Installing dev version of @helioviewer/sun: ${spec}"
+    fi
+
     docker run --rm \
         -e HOME=/tmp \
         -e NODE_OPTIONS='--localstorage-file=/tmp/helioviewer_localstorage' \
         -e npm_config_cache=/tmp/.npm \
+        -e SUN_SPEC="${spec}" \
+        -e OWNER="${UID}:$(id -g)" \
         -v "${SCRIPT_DIR}/helioviewer.org:/app" \
+        "${mounts[@]}" \
         -w /app \
         ghcr.io/helioviewer-project/node \
-        sh -c "npm ci && chown -R ${UID}:$(id -g) /app"
+        sh -c '
+            set -e
+            restore_owner() { chown -R "$OWNER" /app; }
+            trap restore_owner EXIT
+            if [ -d /sun-src ]; then
+                mkdir -p /tmp/sun
+                tar -C /sun-src --exclude=./node_modules --exclude=./dist -cf - . | tar -C /tmp/sun -xf -
+                (cd /tmp/sun && npm install)
+            fi
+            # Run from outside /app: /app/.git is a submodule gitfile
+            # pointing outside the mount, which breaks the git commands
+            # npm runs for git deps if they inherit /app as their cwd.
+            (cd /tmp && npm install --prefix /app --no-save --install-links "$SUN_SPEC")
+            if [ ! -f node_modules/@helioviewer/sun/dist/index.js ]; then
+                echo "Error: sun ref has no build output (node_modules/@helioviewer/sun/dist/index.js missing)."
+                echo "It is likely a git ref or checkout based on sun 0.8.2 or older (no prepare script); rebase it onto newer sun or use a published version."
+                exit 1
+            fi
+            npm ls @helioviewer/sun || true
+            echo "Rebuilding 3D bundle (resources/js/dist/hv3d.js)..."
+            cd /app/resources/build
+            npx webpack -c webpack3d.config.js --mode=production
+        '
 }
 
 # Build JavaScript and CSS for web client
 #
-# See npm_install for why this runs as root and chowns afterward.
+# See install_sun for why this runs as root and chowns afterward.
 build_js_css() {
     echo "Building JavaScript and CSS..."
     docker run --rm \
@@ -694,26 +814,61 @@ prepare_dashboard() {
     echo "You can now import this file into Superset"
 }
 
+# Parse --sun <spec> / --sun=<spec> for preup and up
+parse_sun_args() {
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --sun)
+                if [ -z "${2:-}" ]; then
+                    echo "Error: --sun requires a value"
+                    exit 1
+                fi
+                SUN_ARG="$2"
+                shift 2
+                ;;
+            --sun=*)
+                SUN_ARG="${1#--sun=}"
+                shift
+                ;;
+            *)
+                echo "Error: Unknown option '$1'"
+                echo ""
+                usage
+                exit 1
+                ;;
+        esac
+    done
+}
+
 # Main command dispatcher
 case "$1" in
     init)
         init
         ;;
     preup)
+        shift
+        parse_sun_args "$@"
         preup
         ;;
     postup)
         postup
         ;;
     up)
+        shift
+        parse_sun_args "$@"
         up
         ;;
     composer)
         shift
         composer "$@"
         ;;
-    npm_install)
-        npm_install
+    install_sun)
+        shift
+        if [ $# -gt 1 ]; then
+            echo "Error: install_sun takes at most one <spec> argument"
+            exit 1
+        fi
+        install_sun "${1:-}"
         ;;
     build_js_css)
         build_js_css

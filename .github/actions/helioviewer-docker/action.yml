@@ -14,6 +14,15 @@ inputs:
     description: 'Git ref to checkout for helioviewer.org submodule'
     required: false
     default: 'main'
+  sun-version:
+    description: >-
+      Dev version of @helioviewer/sun to install instead of the lockfile version.
+      Accepts pr:<number>, branch:<name>, an absolute path to a local checkout
+      (e.g. the github.workspace path of a sun checkout), or any npm install spec.
+      Git refs and local checkouts must be based on sun newer than 0.8.2.
+      Empty uses the lockfile version.
+    required: false
+    default: ''
 
 runs:
   using: 'composite'
@@ -51,6 +60,8 @@ runs:
     - name: Setup environment and start containers
       shell: bash
       working-directory: helioviewer.org-docker
+      env:
+        HV_SUN_VERSION: ${{ inputs.sun-version }}
       run: |
         cp .env.example .env \
         && echo "UID=$(id -u)" >> .env \
