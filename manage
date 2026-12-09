@@ -650,6 +650,9 @@ download_test_data() {
 }
 
 # Run pytest tests
+# Installs api/install/test_requirements.txt on top of the python image first
+# (into the user site under HOME=/tmp), so a pin in that file that does not
+# work is caught here and not only by whoever builds a venv from it by hand.
 pytest() {
     echo "Running pytest tests..."
     load_env
@@ -662,8 +665,9 @@ pytest() {
         -v "${SCRIPT_DIR}/api:/app" \
         -v "${HOST_JPEG2000_PATH}:/tmp/jp2" \
         -w /app/install \
+        --entrypoint sh \
         ghcr.io/helioviewer-project/python \
-        -m pytest
+        -c "python -m pip install --quiet --user --no-warn-script-location -r test_requirements.txt && python -m pytest"
 }
 
 # Initialize Superset
