@@ -1,6 +1,8 @@
 # Helioviewer Docker
 This repo provides a containerized development environment for working with Helioviewer
 
+The php, python and movie-worker images are built from the Dockerfiles in the api repo (`api/docker/`, through the api submodule). Only the node image has its Dockerfile here (`docker/node.Dockerfile`).
+
 # Usage
 To run the dev environment, install [Docker](https://docs.docker.com/get-docker/)
 

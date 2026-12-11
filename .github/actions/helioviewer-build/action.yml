@@ -49,8 +49,8 @@ runs:
     - name: Build and push python image
       uses: docker/build-push-action@v5
       with:
-        context: .
-        file: docker/python.Dockerfile
+        context: api
+        file: api/docker/python.Dockerfile
         platforms: linux/amd64
         push: ${{ inputs.push }}
         load: ${{ inputs.load }}
@@ -61,8 +61,8 @@ runs:
     - name: Build and push php image
       uses: docker/build-push-action@v5
       with:
-        context: .
-        file: docker/php.Dockerfile
+        context: api
+        file: api/docker/php.Dockerfile
         platforms: linux/amd64
         push: ${{ inputs.push }}
         load: ${{ inputs.load }}
@@ -74,8 +74,8 @@ runs:
     - name: Build and push movie-worker image
       uses: docker/build-push-action@v5
       with:
-        context: .
-        file: docker/movies.Dockerfile
+        context: api
+        file: api/docker/movies.Dockerfile
         platforms: linux/amd64
         push: ${{ inputs.push }}
         load: ${{ inputs.load }}
