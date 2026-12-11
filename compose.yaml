@@ -65,6 +65,7 @@ services:
   database-init:
     image: ghcr.io/helioviewer-project/python
     build:
+      context: ./api
       dockerfile: docker/python.Dockerfile
     platform: linux/x86_64
     environment:
@@ -133,6 +134,7 @@ services:
       HV_DB_PASS: ${HV_DB_PASS}
     image: ghcr.io/helioviewer-project/php
     build:
+      context: ./api
       dockerfile: docker/php.Dockerfile
     user: "${UID:-1000}:${GID:-1000}"
     ports:
@@ -209,6 +211,7 @@ services:
       redis:
         condition: service_healthy
     build:
+      context: ./api
       dockerfile: docker/movies.Dockerfile
     platform: linux/amd64
     volumes:

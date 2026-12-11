@@ -19,6 +19,12 @@ jobs:
       - name: Setup Environment
         run: cp .env.example .env
 
+      # The images above are built from the api commit this repo points at (the submodule).
+      # Start the stack with that same api commit, so the smoke tests see the same api/docker/ files.
+      - name: Read the api commit of the submodule
+        id: submodule
+        run: echo "api=$(git -C api rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
       - name: Build Helioviewer containers
         uses: ./.github/actions/helioviewer-build
         with:
@@ -28,7 +34,7 @@ jobs:
         uses: ./.github/actions/helioviewer-docker
         with:
           docker-ref: ${{ github.ref }}
-          api-ref: 'main'
+          api-ref: ${{ steps.submodule.outputs.api }}
           helioviewer-org-ref: 'main'
 
       - name: Print logs

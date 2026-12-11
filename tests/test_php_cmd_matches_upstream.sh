@@ -2,7 +2,7 @@
 # Exit on failure
 set -e
 
-# This test verifies that docker/php.Dockerfile's CMD matches the CMD of the
+# This test verifies that api/docker/php.Dockerfile's CMD matches the CMD of the
 # upstream base image it builds from.
 #
 # Setting ENTRYPOINT in a derived Dockerfile resets any CMD inherited from
@@ -12,12 +12,12 @@ set -e
 # test should fail so the redeclared CMD gets updated to match.
 #
 # Test Steps:
-#   1. Extract the base image ref (FROM line) from docker/php.Dockerfile
-#   2. Extract our own CMD (last CMD line) from docker/php.Dockerfile
+#   1. Extract the base image ref (FROM line) from api/docker/php.Dockerfile
+#   2. Extract our own CMD (last CMD line) from api/docker/php.Dockerfile
 #   3. Pull the base image and inspect its default CMD
 #   4. Compare the two
 
-DOCKERFILE=../docker/php.Dockerfile
+DOCKERFILE=../api/docker/php.Dockerfile
 
 # 1. Extract the base image ref
 base_image=$(grep -m1 "^FROM " "$DOCKERFILE" | awk '{print $2}')
