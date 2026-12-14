@@ -58,19 +58,21 @@ runs:
       run: sudo apt-get update && sudo apt-get install -y expect
 
     # If the api commit of this run changes what the images are made of (docker/, test_requirements.txt,
-    # Kakadu) compared with api main, build the three images from it here, so PHPUnit, pytest and
-    # Playwright run on the pull request's images. Otherwise ./manage up pulls :latest as always.
+    # Kakadu) compared with api main, build the three images from it here under the names compose.yaml
+    # pulls, so PHPUnit, pytest and Playwright run on the pull request's images. Otherwise ./manage up
+    # pulls :latest as always. php first: movies.Dockerfile is FROM the php image.
     - name: Build the images when the api commit changes them
       shell: bash
-      working-directory: helioviewer.org-docker
+      working-directory: helioviewer.org-docker/api
       run: |
-        git -C api fetch -q origin main
-        if git -C api diff --quiet FETCH_HEAD -- docker install/test_requirements.txt install/kakadu; then
+        git fetch -q origin main
+        if git diff --quiet FETCH_HEAD -- docker install/test_requirements.txt install/kakadu; then
           echo "docker/ unchanged against api main: the images are pulled"
         else
           echo "docker/ changed against api main: building php, movie-worker and python from this api commit"
-          cp .env.example .env
-          docker compose build api && docker compose build movies database-init
+          docker build -t ghcr.io/helioviewer-project/php -f docker/php.Dockerfile .
+          docker build -t ghcr.io/helioviewer-project/movie-worker -f docker/movies.Dockerfile .
+          docker build -t ghcr.io/helioviewer-project/python -f docker/python.Dockerfile .
         fi
 
     - name: Setup environment and start containers
