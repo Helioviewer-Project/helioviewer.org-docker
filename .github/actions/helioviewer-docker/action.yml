@@ -57,6 +57,22 @@ runs:
       shell: bash
       run: sudo apt-get update && sudo apt-get install -y expect
 
+    # If the api commit of this run changes what the images are made of (docker/, test_requirements.txt,
+    # Kakadu) compared with api main, build the three images from it here, so PHPUnit, pytest and
+    # Playwright run on the pull request's images. Otherwise ./manage up pulls :latest as always.
+    - name: Build the images when the api commit changes them
+      shell: bash
+      working-directory: helioviewer.org-docker
+      run: |
+        git -C api fetch -q origin main
+        if git -C api diff --quiet FETCH_HEAD -- docker install/test_requirements.txt install/kakadu; then
+          echo "docker/ unchanged against api main: the images are pulled"
+        else
+          echo "docker/ changed against api main: building php, movie-worker and python from this api commit"
+          cp .env.example .env
+          docker compose build api && docker compose build movies database-init
+        fi
+
     - name: Setup environment and start containers
       shell: bash
       working-directory: helioviewer.org-docker
