@@ -19,10 +19,10 @@ jobs:
       - name: Setup Environment
         run: cp .env.example .env
 
-      # The php, python and movie-worker images are pushed by the api repo from api main.
-      # Test the stack and the smoke tests against that same api main, not the recorded pointer.
+      # TEMPORARY, until api PR #527 is merged: test against the tip of that pull request, which has
+      # the build-images action and docker/. Put back "git submodule update --remote --init api".
       - name: Move the api submodule to api main
-        run: git submodule update --remote --init api && git -C api log --oneline -1
+        run: git -C api fetch -q origin refs/pull/527/head && git -C api checkout -q FETCH_HEAD && git -C api log --oneline -1
 
       # Start the stack with that same api commit, so the smoke tests see the same api/docker/ files.
       - name: Read the api commit of the submodule
