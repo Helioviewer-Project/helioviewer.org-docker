@@ -19,16 +19,6 @@ jobs:
       - name: Setup Environment
         run: cp .env.example .env
 
-      # TEMPORARY, until api PR #527 is merged: test against the tip of that pull request, which has
-      # the build-images action and docker/. Put back "git submodule update --remote --init api".
-      - name: Move the api submodule to api main
-        run: git -C api fetch -q origin refs/pull/527/head && git -C api checkout -q FETCH_HEAD && git -C api log --oneline -1
-
-      # Start the stack with that same api commit, so the smoke tests see the same api/docker/ files.
-      - name: Read the api commit of the submodule
-        id: submodule
-        run: echo "api=$(git -C api rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-
       - name: Build Helioviewer containers
         uses: ./.github/actions/helioviewer-build
         with:
@@ -38,7 +28,7 @@ jobs:
         uses: ./.github/actions/helioviewer-docker
         with:
           docker-ref: ${{ github.ref }}
-          api-ref: ${{ steps.submodule.outputs.api }}
+          api-ref: 'main'
           helioviewer-org-ref: 'main'
 
       - name: Print logs

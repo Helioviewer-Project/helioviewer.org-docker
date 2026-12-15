@@ -1,5 +1,5 @@
 name: Build Helioviewer Containers
-description: Builds the node image. The php, python and movie-worker images are built and pushed by the api repo (.github/workflows/docker-images.yml there).
+description: Builds the node image. The php, python and movie-worker images are built and pushed by the api repo (.github/workflows/push-images.yml there).
 
 inputs:
   push:
