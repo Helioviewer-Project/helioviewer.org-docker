@@ -14,12 +14,10 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: 'recursive'
       - name: Setup Environment
         run: cp .env.example .env
 
-      - name: Build Helioviewer containers
+      - name: Build Helioviewer node image
         uses: ./.github/actions/helioviewer-build
         with:
           load: true

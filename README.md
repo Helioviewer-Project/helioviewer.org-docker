@@ -73,7 +73,7 @@ Helioviewer environment is working. The `tests` folder contains scripts that
 test a particular feature of Helioviewer.
 
 After creating a test, add it to the `Test Helioviewer environment` step in
-`.github/workflows/build-check.yaml
+`.github/workflows/build-check.yml`.
 
 
 ## Debugging
