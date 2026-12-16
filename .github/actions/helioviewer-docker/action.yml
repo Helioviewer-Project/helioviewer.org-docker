@@ -57,6 +57,17 @@ runs:
       shell: bash
       run: sudo apt-get update && sudo apt-get install -y expect
 
+    # The api owns its images: its build-images action compares the checked-out api commit with
+    # api main in docker/, install/test_requirements.txt and install/kakadu/. If they differ it
+    # builds php, movie-worker and python from that commit under the names compose.yaml pulls,
+    # so PHPUnit, pytest and Playwright run on the pull request's images. Otherwise it does
+    # nothing and ./manage up pulls :latest as always. The action comes from the api commit
+    # checked out above (api-ref), so a pull request that changes it is tested with it.
+    - name: Build the images when the api commit changes them
+      uses: ./helioviewer.org-docker/api/.github/actions/build-images
+      with:
+        api-path: helioviewer.org-docker/api
+
     - name: Setup environment and start containers
       shell: bash
       working-directory: helioviewer.org-docker

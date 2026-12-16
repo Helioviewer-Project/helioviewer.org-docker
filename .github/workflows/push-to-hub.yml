@@ -1,4 +1,4 @@
-name: Build and Push to GHCR
+name: Push Helioviewer node image
 
 on:
   workflow_dispatch:
@@ -6,7 +6,7 @@ on:
     branches: [ "main" ]
 
 jobs:
-  build-dev-containers:
+  push-node:
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -14,10 +14,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: 'recursive'
 
-      - name: Build Helioviewer containers
+      - name: Build Helioviewer node image
         uses: ./.github/actions/helioviewer-build
         with:
           push: true

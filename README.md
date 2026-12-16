@@ -1,6 +1,8 @@
 # Helioviewer Docker
 This repo provides a containerized development environment for working with Helioviewer
 
+The php, python and movie-worker images are built and pushed by the api repo from its `docker/` folder (the `build-images` action and the `push-images.yml` workflow there). Only the node image is built here. `compose.yaml` starts the stack from the published images; the shared `helioviewer-docker` action calls the api action to build them from an api commit that changes them.
+
 # Usage
 To run the dev environment, install [Docker](https://docs.docker.com/get-docker/)
 
@@ -71,7 +73,7 @@ Helioviewer environment is working. The `tests` folder contains scripts that
 test a particular feature of Helioviewer.
 
 After creating a test, add it to the `Test Helioviewer environment` step in
-`.github/workflows/build-check.yaml
+`.github/workflows/build-check.yml`.
 
 
 ## Debugging
